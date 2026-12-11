@@ -341,15 +341,9 @@ fn install_initrd_protocol(initrd_data: &[u8]) -> Result<(), &'static str> {
 
     log::info!("Initrd at {:p}, size {}", initrd_ptr.as_ptr(), initrd_size);
 
-    let status = install_load_file2_protocol(boot_services()?);
-
-    if status.is_success() {
-        log::info!("LoadFile2 initrd protocol installed");
-        Ok(())
-    } else {
-        log::error!("Failed to install initrd protocol: {:?}", status);
-        Err("Failed to install initrd protocol")
-    }
+    install_load_file2_protocol()?;
+    log::info!("LoadFile2 initrd protocol installed");
+    Ok(())
 }
 
 fn read_u16(data: &[u8], offset: usize) -> Option<u16> {
@@ -370,25 +364,40 @@ fn pages_for_size(size: usize) -> usize {
     (size + PAGE_ALIGN_MASK) / PAGE_SIZE
 }
 
-fn boot_services() -> Result<*mut uefi::table::boot::BootServices, &'static str> {
-    let system_table = uefi::table::system_table_raw().ok_or("Failed to get system table")?;
-    let boot_services = unsafe { (*system_table.as_ptr()).boot_services };
-    if boot_services.is_null() {
-        return Err("Boot services not available");
-    }
-    Ok(boot_services)
-}
-
-fn install_load_file2_protocol(boot_services: *mut uefi::table::boot::BootServices) -> Status {
-    let mut handle: *mut c_void = ptr::null_mut();
-    unsafe {
-        ((*boot_services).install_multiple_protocol_interfaces)(
-            &mut handle,
-            &EFI_LOAD_FILE2_PROTOCOL_GUID as *const Guid as *const c_void,
+fn install_load_file2_protocol() -> Result<(), &'static str> {
+    // uefi 0.36 removed InstallMultipleProtocolInterfaces wrapper; install on
+    // a new handle in two calls and roll back the first if the second fails.
+    let handle = unsafe {
+        boot::install_protocol_interface(
+            None,
+            &EFI_LOAD_FILE2_PROTOCOL_GUID,
             &LOAD_FILE2_PROTOCOL as *const LoadFile2Protocol as *const c_void,
-            &EFI_DEVICE_PATH_PROTOCOL_GUID as *const Guid as *const c_void,
-            &INITRD_DEVICE_PATH as *const InitrdDevicePath as *const c_void,
-            ptr::null::<c_void>(),
         )
     }
+    .map_err(|status| {
+        log::error!("Failed to install initrd protocol: {:?}", status);
+        "Failed to install initrd protocol"
+    })?;
+
+    let device_path = unsafe {
+        boot::install_protocol_interface(
+            Some(handle),
+            &EFI_DEVICE_PATH_PROTOCOL_GUID,
+            &INITRD_DEVICE_PATH as *const InitrdDevicePath as *const c_void,
+        )
+    };
+
+    if let Err(status) = device_path {
+        log::error!("Failed to install initrd device path: {:?}", status);
+        let _ = unsafe {
+            boot::uninstall_protocol_interface(
+                handle,
+                &EFI_LOAD_FILE2_PROTOCOL_GUID,
+                &LOAD_FILE2_PROTOCOL as *const LoadFile2Protocol as *const c_void,
+            )
+        };
+        return Err("Failed to install initrd protocol");
+    }
+
+    Ok(())
 }
