@@ -22,40 +22,19 @@ use std::string::String;
 #[cfg(not(target_os = "uefi"))]
 use std::vec::Vec;
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct BootConfig {
     pub default: String,
     pub entries: Vec<BootEntry>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct BootEntry {
     pub id: String,
     pub title: String,
     pub kernel: String,
     pub initrd: Vec<String>,
     pub options: String,
-}
-
-impl Default for BootConfig {
-    fn default() -> Self {
-        Self {
-            default: String::new(),
-            entries: Vec::new(),
-        }
-    }
-}
-
-impl Default for BootEntry {
-    fn default() -> Self {
-        Self {
-            id: String::new(),
-            title: String::new(),
-            kernel: String::new(),
-            initrd: Vec::new(),
-            options: String::new(),
-        }
-    }
 }
 
 pub fn parse(content: &str) -> Result<BootConfig, &'static str> {

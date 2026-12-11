@@ -4,12 +4,14 @@
 #[cfg(target_os = "uefi")]
 extern crate alloc;
 
+#[cfg(any(target_os = "uefi", test))]
 mod config;
 #[cfg(target_os = "uefi")]
 mod loader;
 #[cfg(target_os = "uefi")]
 mod menu;
 
+#[cfg(target_os = "uefi")]
 #[cfg(target_os = "uefi")]
 use config::BootConfig;
 #[cfg(target_os = "uefi")]
