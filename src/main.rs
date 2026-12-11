@@ -12,7 +12,6 @@ mod loader;
 mod menu;
 
 #[cfg(target_os = "uefi")]
-#[cfg(target_os = "uefi")]
 use config::BootConfig;
 #[cfg(target_os = "uefi")]
 use core::time::Duration;
